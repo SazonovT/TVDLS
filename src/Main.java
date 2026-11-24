@@ -1,104 +1,110 @@
-import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.List;
 
 public final class Main {
-    private static final int STATUS_ERROR = 1;
-    private static final int STATUS_USAGE = 2;
-    private static final int REQUIRED_ARGUMENTS = 1;
-    private static final int OPTION_OFFSET = 1;
-
-    private record Compilation(String mermaid, boolean hasErrors) {}
+    private static final int FAILURE = 1;
+    private static final int COLOR_COUNT_OFFSET = 1;
+    private static final String DEFAULT_OUTPUT = "report.txt";
 
     public static void main(String[] args) {
-        if (args.length < REQUIRED_ARGUMENTS) {
-            System.err.println("Usage: java Main <source.funny> [-o out.mmd]");
-            System.exit(STATUS_USAGE);
-            return;
-        }
-
-        Path input = Paths.get(args[0]);
-        Path output = null;
-        for (int i = OPTION_OFFSET; i < args.length - OPTION_OFFSET; i++) {
-            if ("-o".equals(args[i])) {
-                output = Paths.get(args[i + OPTION_OFFSET]);
-            }
-        }
-
-        if (!Files.isReadable(input)) {
-            System.err.println("Cannot read file: " + input);
-            System.exit(STATUS_USAGE);
-            return;
-        }
-
-        Compilation compilation;
         try {
-            compilation = compile(input);
-        } catch (IOException e) {
-            System.err.println("I/O error: " + e.getMessage());
-            System.exit(STATUS_ERROR);
-            return;
-        } catch (RuntimeException e) {
-            System.err.println("Unexpected error: " + e.getMessage());
-            System.exit(STATUS_ERROR);
-            return;
-        }
-
-        if (compilation.mermaid() == null) {
-            System.exit(STATUS_ERROR);
-            return;
-        }
-
-        if (output != null) {
-            try {
-                Files.writeString(output, compilation.mermaid(), StandardCharsets.UTF_8);
-                System.out.println("Wrote " + output);
-            } catch (IOException e) {
-                System.err.println("Cannot write " + output + ": " + e.getMessage());
-                System.exit(STATUS_ERROR);
-                return;
-            }
-        } else {
-            System.out.println(compilation.mermaid());
-        }
-
-        if (compilation.hasErrors()) {
-            System.exit(STATUS_ERROR);
-        }
-    }
-
-    private static Compilation compile(Path input) throws IOException {
-        try (Reader r = Files.newBufferedReader(input, StandardCharsets.UTF_8)) {
-            Lexer lexer = new Lexer(r);
-            TokenStream stream = new TokenStream(lexer);
-
-            Parser parser = new Parser(stream);
-            Ast.Module module = parser.parseModule();
-
-            if (!parser.getDiagnostics().isEmpty()) {
-                System.err.println("Parse errors:");
-                for (Parser.Diagnostic d : parser.getDiagnostics()) {
-                    System.err.println(" " + d);
-                }
-
-                return new Compilation(null, true);
+            if (args.length == 0) {
+                throw new IllegalArgumentException("Usage: Main <source.funny> [--no-opt] [-o report.txt]");
             }
 
-            SemanticAnalyzer analyzer = new SemanticAnalyzer();
-            List<SemanticAnalyzer.Diagnostic> errors = analyzer.analyze(module);
-            if (!errors.isEmpty()) {
-                System.err.println("Semantic errors:");
-                for (SemanticAnalyzer.Diagnostic diagnostic : errors) {
-                    System.err.println(" " + diagnostic);
+            boolean optimize = true;
+            Path output = Path.of(DEFAULT_OUTPUT);
+            int index = 0;
+            index++;
+            while (index < args.length) {
+                String option = args[index++];
+                if (option.equals("--no-opt")) {
+                    optimize = false;
+                } else if (option.equals("-o") && index < args.length) {
+                    output = Path.of(args[index++]);
+                } else {
+                    throw new IllegalArgumentException("Unknown or incomplete option: " + option);
                 }
             }
 
-            return new Compilation(new MermaidAstPrinter().toMermaid(module), !errors.isEmpty());
+            Ast.Module module;
+            try (var reader = Files.newBufferedReader(Path.of(args[0]))) {
+                Parser parser = new Parser(new TokenStream(new Lexer(reader)));
+                module = parser.parseModule();
+                if (!parser.getDiagnostics().isEmpty()) {
+                    throw new IllegalArgumentException("Parse errors: " + parser.getDiagnostics());
+                }
+            }
+
+            Ir.Program before = new IrGenerator().generate(module);
+            Ir.Program after = before;
+            if (optimize) {
+                after = new Ir.Program(before.functions().stream().map(new IrOptimizer()::optimize).toList(),
+                        before.formulas());
+
+            }
+
+            String report = report(before, after);
+            Files.writeString(output, report);
+            System.out.println("Wrote " + output);
+        } catch (Exception exception) {
+            System.err.println("HW4 error: " + exception.getMessage());
+            System.exit(FAILURE);
         }
     }
 
+    public static String report(Ir.Program before, Ir.Program after) {
+        StringBuilder text = new StringBuilder("IR BEFORE\n");
+        append(text, before);
+        text.append("\nIR AFTER\n");
+        append(text, after);
+        for (int index = 0; index < after.functions().size(); index++) {
+            Ir.Function function = after.functions().get(index);
+            IrAnalysis.Flow flow = IrAnalysis.analyze(function);
+            int colors = 0;
+            if (!flow.colors().isEmpty()) {
+                colors = flow.colors().values().stream().mapToInt(Integer::intValue).max().orElseThrow()
+                        + COLOR_COUNT_OFFSET;
+
+            }
+            text.append("\nFUNCTION ").append(function.getName()).append(" METRICS instructions ")
+                    .append(before.functions().get(index).getCode().size()).append(" -> ")
+                    .append(function.getCode().size()).append(", temporaries ")
+                    .append(temporaries(before.functions().get(index))).append(" -> ").append(temporaries(function))
+                    .append(", colors ").append(colors).append('\n');
+
+            for (int block = 0; block < flow.blocks().size(); block++) {
+                IrAnalysis.Block value = flow.blocks().get(block);
+                text.append("B").append(block).append(" [").append(value.start()).append(", ")
+                        .append(value.end()).append(") -> ").append(value.successors()).append('\n');
+
+            }
+            text.append("CONFLICTS AND COLORS\n");
+            flow.conflicts().forEach((name, neighbors) -> text.append(name).append(" color=")
+                    .append(flow.colors().get(name)).append(" neighbors=").append(neighbors).append('\n'));
+
+        }
+        return text.toString();
+    }
+
+    private static long temporaries(Ir.Function function) {
+        return function.getCode().stream().flatMap(instruction -> instruction.outputs().stream())
+                .filter(name -> name.startsWith("%")).distinct().count();
+    }
+
+    private static void append(StringBuilder text, Ir.Program program) {
+        for (Ir.Formula formula : program.formulas()) {
+            text.append("formula ").append(formula.name()).append(formula.parameters()).append('\n');
+            text.append("  ").append(formula.body()).append('\n');
+        }
+
+        for (Ir.Function function : program.functions()) {
+            text.append("function ").append(function.getName()).append(function.getParameters()).append('\n');
+            text.append("types ").append(function.getTypes()).append('\n');
+            text.append("specifications ").append(function.getSpecifications().size()).append('\n');
+            for (Ir.Instruction instruction : function.getCode()) {
+                text.append("  ").append(instruction).append('\n');
+            }
+        }
+    }
 }

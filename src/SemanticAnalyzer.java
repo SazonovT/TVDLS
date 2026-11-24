@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** Name resolution and type checking for the int/int[] subset of Funny. */
 public final class SemanticAnalyzer {
     private static final int DISPLAY_OFFSET = 1;
     private static final int SINGLE_RESULT = 1;

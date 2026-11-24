@@ -40,9 +40,6 @@ public final class Ast {
         }
 
         @Override
-        public int hashCode() { return Objects.hash(kind, elements); }
-
-        @Override
         public String toString() {
             return switch (kind) {
                 case INT -> "int";
@@ -69,7 +66,6 @@ public final class Ast {
         public int getColumn() { return column; }
     }
 
-    /** Common annotation API for value expressions and logical expressions. */
     public abstract static class Expr extends Node {
         private Type inferredType = Type.UNKNOWN;
 
@@ -78,7 +74,6 @@ public final class Ast {
         public void setInferredType(Type type) { inferredType = Objects.requireNonNull(type); }
     }
 
-    // Historical syntax category: may also denote an array or a multi-result call.
     public abstract static class IntExpr extends Expr {
         protected IntExpr(int line, int column) { super(line, column); }
     }

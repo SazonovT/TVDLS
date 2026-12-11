@@ -1,0 +1,39 @@
+MODULE main
+VAR
+    original : request_response(TRUE);
+    corrected : request_response(FALSE);
+
+MODULE request_response(allow_wait)
+VAR
+    phase : {s0, s1, s2, s3};
+
+DEFINE
+    idle := phase = s0;
+    req := phase = s1;
+    ack := phase = s2;
+    error := phase = s3;
+
+ASSIGN
+    init(phase) := s0;
+    next(phase) := case
+        idle : s1;
+        req & allow_wait : {s1, s2};
+        req : s2;
+        ack : s0;
+        error : s3;
+    esac;
+
+-- The protocol never reaches the error state.
+LTLSPEC NAME no_error := G !error;
+
+-- Only a pending request can lead directly to an acknowledgement.
+LTLSPEC NAME ack_requires_request := G (!req -> X !ack);
+
+-- An acknowledgement returns the protocol to idle on the next step.
+LTLSPEC NAME reset_after_ack := G (ack -> X idle);
+
+-- Every pending request eventually receives an acknowledgement.
+LTLSPEC NAME response := G (req -> F ack);
+
+-- From every reachable state, some continuation reaches an acknowledgement.
+CTLSPEC NAME ack_reachable := AG (EF ack);

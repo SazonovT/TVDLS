@@ -54,7 +54,7 @@ public final class IrAnalysis {
                 if (instruction.alternative() != null) {
                     next.add(labels.get(instruction.alternative()));
                 }
-            } else if (!instruction.op().equals("return") && index + NEXT < code.size()) {
+            } else if (!instruction.terminator() && index + NEXT < code.size()) {
                 next.add(index + NEXT);
             }
             successors.add(next);

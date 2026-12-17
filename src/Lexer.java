@@ -709,7 +709,11 @@ public class Lexer {
       else {
         switch (zzAction < 0 ? zzAction : ZZ_ACTION[zzAction]) {
           case 1: 
-            { return token(TokenType.UNKNOWN);
+            { if (yytext().equals("\u2192")) {
+                return token(TokenType.IMPLIES);
+              }
+
+              return token(TokenType.UNKNOWN);
             } 
             // fall through
           case 47: break;

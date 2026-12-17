@@ -40,6 +40,11 @@ public final class Ast {
         }
 
         @Override
+        public int hashCode() {
+            return Objects.hash(kind, elements);
+        }
+
+        @Override
         public String toString() {
             return switch (kind) {
                 case INT -> "int";

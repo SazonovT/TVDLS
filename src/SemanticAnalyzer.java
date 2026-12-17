@@ -50,6 +50,7 @@ public final class SemanticAnalyzer {
 
     private final Map<String, Signature> signatures = new LinkedHashMap<>();
     private final List<Diagnostic> diagnostics = new ArrayList<>();
+    private final List<Ast.VariableDef> implicitLocals = new ArrayList<>();
 
     /** Annotates the supplied tree in place. Each call starts a fresh analysis. */
     public List<Diagnostic> analyze(Ast.Module module) {
@@ -111,7 +112,14 @@ public final class SemanticAnalyzer {
         checkPredicate(function.getEnsures(), scope);
 
         declareAll(function.getLocals(), false, false, scope);
+        implicitLocals.clear();
         statement(function.getBody(), scope);
+        if (!implicitLocals.isEmpty()) {
+            List<Ast.VariableDef> locals = new ArrayList<>(function.getLocals());
+            locals.addAll(implicitLocals);
+            function.setLocals(locals);
+        }
+
         for (Ast.VariableDef local : function.getLocals()) {
             if (local.getType() == Ast.Type.UNKNOWN) {
                 error(local, "Cannot infer type of local variable '" + local.getName() + "'");
@@ -220,8 +228,15 @@ public final class SemanticAnalyzer {
     }
 
     private Variable writable(String name, Ast.Node node, Map<String, Variable> scope) {
-        Variable variable = lookup(name, node, scope);
-        if (variable != null && variable.readOnly()) {
+        Variable variable = scope.get(name);
+        if (variable == null) {
+            Ast.VariableDef local = new Ast.VariableDef(name, Ast.Type.UNKNOWN, node.getLine(), node.getColumn());
+            implicitLocals.add(local);
+            declare(local, false, false, scope);
+            return scope.get(name);
+        }
+
+        if (variable.readOnly()) {
             error(node, "Cannot assign to read-only variable '" + name + "'");
             return null;
         }

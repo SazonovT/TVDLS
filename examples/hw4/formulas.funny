@@ -1,0 +1,10 @@
+sorted(a:int[], l:int, r:int) =>
+    forall(k:int | (l <= k and k + 1 <= r) -> a[k] <= a[k + 1]);
+
+has_sorted_prefix(a:int[]) =>
+    exists(r:int | r >= 0 and sorted(a, 0, r));
+
+check(a:int[]) returns ok:int {
+    ok = 1;
+    assert sorted(a, 0, length(a) - 1);
+}

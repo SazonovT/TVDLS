@@ -38,6 +38,20 @@ public final class IrInterpreter {
         for (int index = 0; index < arguments.size(); index++) {
             values.put(function.getParameters().get(index), arguments.get(index));
         }
+
+        for (var entry : function.getTypes().entrySet()) {
+            String variable = entry.getKey();
+            if (variable.startsWith("%") || values.containsKey(variable)) {
+                continue;
+            }
+
+            if (entry.getValue() == Ast.Type.INT_ARRAY) {
+                values.put(variable, new int[0]);
+            } else {
+                values.put(variable, 0);
+            }
+        }
+
         Map<String, Integer> labels = new HashMap<>();
         for (int index = 0; index < function.getCode().size(); index++) {
             Ir.Instruction instruction = function.getCode().get(index);
@@ -64,8 +78,11 @@ public final class IrInterpreter {
                     break;
                 }
                 case "return": return new ArrayList<>(inputs);
-                case "store": {
-                    ((int[]) inputs.getFirst())[(Integer) inputs.get(RIGHT)] = (Integer) inputs.get(STORED_VALUE);
+                case "fail": throw new AssertionError(instruction.target());
+                case "with": {
+                    int[] copy = ((int[]) inputs.getFirst()).clone();
+                    copy[(Integer) inputs.get(RIGHT)] = (Integer) inputs.get(STORED_VALUE);
+                    values.put(instruction.outputs().getFirst(), copy);
                     break;
                 }
                 case "call": {

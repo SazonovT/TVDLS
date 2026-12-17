@@ -1,6 +1,4 @@
 import java.io.StringReader;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 public final class SemanticAnalyzerTest {
@@ -159,7 +157,15 @@ public final class SemanticAnalyzerTest {
         recoveryAndAnnotations();
 
         SemanticAnalyzer analyzer = new SemanticAnalyzer();
-        List<SemanticAnalyzer.Diagnostic> errors = analyzer.analyze(parse(Files.readString(Path.of("in/test.funny"))));
+        Ast.Module invalidIndices = parse("""
+                invalid(a:int[]) returns r:int {
+                    b = a;
+                    b[0][0] = 0;
+                    r = b[0][0];
+                }
+                """);
+
+        List<SemanticAnalyzer.Diagnostic> errors = analyzer.analyze(invalidIndices);
         check(errors.size() == EXPECTED_INDEX_ERRORS, "Only the two documented multi-index cases may fail: " + errors);
         check(errors.stream().allMatch(error -> error.getMessage().contains("Cannot index value of type int")),
                 "Unexpected errors in the syntax fixture: " + errors);

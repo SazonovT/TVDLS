@@ -1,0 +1,46 @@
+Pair(x: int) returns lo: int, hi: int {
+    lo = x;
+    hi = x + 1;
+}
+
+Compute(n: int) returns r: int uses i: int, lo, hi, dead: int {
+    i = 0;
+    r = 2 + 3 * 4;
+    dead = 10 + 20;
+    lo, hi = Pair(n);
+    while (i < n) {
+        if (i < hi and not (i == lo)) {
+            r = r + i * 1;
+        } else {
+            r = r + 0;
+        }
+        i = i + 1;
+    }
+}
+
+Array(a: int[]) returns result: int[], r: int uses b {
+    b = a;
+    b[0] = b[0] + 1;
+    result = b;
+    r = length(result);
+}
+
+Factorial(n: int) returns r: int {
+    if (n <= 1) {
+        r = 1;
+    } else {
+        r = n * Factorial(n - 1);
+    }
+}
+
+Short(x: int) returns r: int {
+    r = 0;
+    if (x != 0 and 10 / x > 0) {
+        r = 1;
+    }
+}
+
+Trap(x: int) returns r: int uses dead: int {
+    dead = 10 / x;
+    r = 0;
+}

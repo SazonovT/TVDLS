@@ -34,7 +34,7 @@ public final class Ir {
         }
 
         public boolean terminator() {
-            return op.equals("jump") || op.equals("branch") || op.equals("return");
+            return op.equals("jump") || op.equals("branch") || op.equals("return") || op.equals("fail");
         }
 
         public boolean removable() {

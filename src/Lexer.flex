@@ -81,7 +81,7 @@ Comment = "//" {InputCharacter} * {LineTerminator}?
 "!="            { return token(TokenType.NEQ); }
 ">="            { return token(TokenType.GE); }
 "<="            { return token(TokenType.LE); }
-"->"            { return token(TokenType.IMPLIES); }
+"->"|"\u2192"   { return token(TokenType.IMPLIES); }
 "=>"            { return token(TokenType.FATARROW); }
 "="             { return token(TokenType.ASSIGN); }
 "+"             { return token(TokenType.PLUS); }

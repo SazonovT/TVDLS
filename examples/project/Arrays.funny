@@ -1,0 +1,37 @@
+minmax(a:int[]) requires length(a) > 0 returns low:int, high:int ensures low <= high {
+    low = a[0];
+    high = a[0];
+
+    step = 1;
+    i = step;
+
+    while (i < length(a)) invariant 0 <= i and i <= length(a) {
+        if (a[i] < low) {
+            low = a[i];
+        }
+
+        if (a[i] > high) {
+            high = a[i];
+        }
+
+        i = i + step;
+    }
+}
+
+normalize(a:int[]) requires length(a) > 0 returns b:int[] ensures length(b) == length(a) {
+    b = a;
+    low, high = minmax(a);
+
+    lastOffset = 1;
+    last = length(a) - lastOffset;
+
+    b[0] = low;
+    b[last] = high;
+    assert b[0] <= b[last];
+}
+
+exactDivide(x:int, divisor:int) returns quotient:int {
+    assume divisor != 0;
+    quotient = x / divisor;
+    assert quotient * divisor == x;
+}

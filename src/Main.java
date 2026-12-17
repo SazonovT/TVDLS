@@ -1,56 +1,107 @@
+import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 
 public final class Main {
     private static final int FAILURE = 1;
     private static final int COLOR_COUNT_OFFSET = 1;
-    private static final String DEFAULT_OUTPUT = "report.txt";
+    private static final String USAGE = "Usage: Main <source.funny> [-d directory] [--class name] [-o report.txt] "
+            + "[--no-opt] [--runtime-asserts] [--run function [args...]]";
 
     public static void main(String[] args) {
         try {
             if (args.length == 0) {
-                throw new IllegalArgumentException("Usage: Main <source.funny> [--no-opt] [-o report.txt]");
+                throw new IllegalArgumentException(USAGE);
             }
 
+            Path source = Path.of(args[0]);
+            String stem = source.getFileName().toString().replaceFirst("\\.funny$", "");
+            String name = stem.replaceAll("[^a-zA-Z0-9_$]", "_");
+            if (name.isEmpty() || Character.isDigit(name.charAt(0)) || name.equals("ImmutableIntArray")) {
+                name = "_" + name;
+            }
+
+            Path directory = Path.of("out", "funny");
+            Path reportFile = null;
+            String function = null;
             boolean optimize = true;
-            Path output = Path.of(DEFAULT_OUTPUT);
-            int index = 0;
-            index++;
+            boolean runtimeAsserts = false;
+
+            int index = 1;
             while (index < args.length) {
                 String option = args[index++];
                 if (option.equals("--no-opt")) {
                     optimize = false;
+                } else if (option.equals("--runtime-asserts")) {
+                    runtimeAsserts = true;
+                } else if (option.equals("--class") && index < args.length) {
+                    name = args[index++];
+                } else if (option.equals("-d") && index < args.length) {
+                    directory = Path.of(args[index++]);
                 } else if (option.equals("-o") && index < args.length) {
-                    output = Path.of(args[index++]);
+                    reportFile = Path.of(args[index++]);
+                } else if (option.equals("--run") && index < args.length) {
+                    function = args[index++];
+                    break;
                 } else {
-                    throw new IllegalArgumentException("Unknown or incomplete option: " + option);
+                    throw new IllegalArgumentException("Unknown or incomplete option: " + option + "\n" + USAGE);
                 }
             }
 
-            Ast.Module module;
-            try (var reader = Files.newBufferedReader(Path.of(args[0]))) {
-                Parser parser = new Parser(new TokenStream(new Lexer(reader)));
-                module = parser.parseModule();
-                if (!parser.getDiagnostics().isEmpty()) {
-                    throw new IllegalArgumentException("Parse errors: " + parser.getDiagnostics());
-                }
+            Ir.Program before;
+            try (Reader reader = Files.newBufferedReader(source)) {
+                before = parse(reader, runtimeAsserts);
             }
 
-            Ir.Program before = new IrGenerator().generate(module);
             Ir.Program after = before;
             if (optimize) {
-                after = new Ir.Program(before.functions().stream().map(new IrOptimizer()::optimize).toList(),
-                        before.formulas());
-
+                after = optimize(before);
             }
 
-            String report = report(before, after);
-            Files.writeString(output, report);
+            Path output = directory.resolve(name + ".class");
+            if (reportFile != null) {
+                Path reportPath = reportFile.toAbsolutePath().normalize();
+                boolean overwritesSource = Files.exists(reportFile) && Files.isSameFile(source, reportFile);
+                if (reportPath.equals(output.toAbsolutePath().normalize()) || overwritesSource) {
+                    throw new IllegalArgumentException("The IR report must have a separate file");
+                }
+            }
+
+            byte[] binary = JvmGenerator.generate(name, after);
+            Class<?> compiled = new JvmRunner().load(binary);
+            Files.createDirectories(directory);
+            Files.write(output, binary);
             System.out.println("Wrote " + output);
-        } catch (Exception exception) {
-            System.err.println("HW4 error: " + exception.getMessage());
+
+            if (reportFile != null) {
+                Files.createDirectories(reportFile.toAbsolutePath().getParent());
+                Files.writeString(reportFile, report(before, after));
+                System.out.println("Wrote " + reportFile);
+            }
+
+            if (function != null) {
+                System.out.println(JvmRunner.run(compiled, function, Arrays.copyOfRange(args, index, args.length)));
+            }
+        } catch (Exception | LinkageError | AssertionError | StackOverflowError exception) {
+            System.err.println("Funny error: " + exception);
             System.exit(FAILURE);
         }
+    }
+
+    static Ir.Program parse(Reader reader, boolean runtimeAsserts) {
+        Parser parser = new Parser(new TokenStream(new Lexer(reader)));
+        Ast.Module module = parser.parseModule();
+        if (!parser.getDiagnostics().isEmpty()) {
+            throw new IllegalArgumentException("Parse errors: " + parser.getDiagnostics());
+        }
+
+        return new IrGenerator(runtimeAsserts).generate(module);
+    }
+
+    static Ir.Program optimize(Ir.Program program) {
+        var functions = program.functions().stream().map(new IrOptimizer()::optimize).toList();
+        return new Ir.Program(functions, program.formulas());
     }
 
     public static String report(Ir.Program before, Ir.Program after) {

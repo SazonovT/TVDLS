@@ -1,23 +1,44 @@
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class IrGenerator {
-    private static final int FIRST_INDEX = 0;
     private static final int SINGLE_INDEX = 1;
     private static final int BOOLEAN_TRUE = 1;
+    private static final int DISPLAY_OFFSET = 1;
+    private final boolean runtimeAsserts;
+    private final Map<String, Ast.Formula> definitions = new LinkedHashMap<>();
+    private final Set<String> expanding = new HashSet<>();
+    private Map<String, Ir.Value> bindings = Map.of();
     private final List<Ir.Instruction> code = new ArrayList<>();
     private final Map<String, Ast.Type> types = new LinkedHashMap<>();
     private final List<Ast.PredNode> specifications = new ArrayList<>();
     private int temporary;
     private int label;
 
+    public IrGenerator() {
+        this(false);
+    }
+
+    public IrGenerator(boolean runtimeAsserts) {
+        this.runtimeAsserts = runtimeAsserts;
+    }
+
     public Ir.Program generate(Ast.Module module) {
         List<SemanticAnalyzer.Diagnostic> errors = new SemanticAnalyzer().analyze(module);
         if (!errors.isEmpty()) {
             throw new IllegalArgumentException("Invalid program: " + errors);
         }
+        definitions.clear();
+        for (Ast.Node item : module.getItems()) {
+            if (item instanceof Ast.Formula formula) {
+                definitions.put(formula.getName(), formula);
+            }
+        }
+
         List<Ir.Function> functions = new ArrayList<>();
         List<Ir.Formula> formulas = new ArrayList<>();
         for (Ast.Node item : module.getItems()) {
@@ -126,9 +147,10 @@ public final class IrGenerator {
         for (Ast.VariableDef declaration : declarations) {
             types.put(declaration.getName(), declaration.getType());
         }
-        specification(function.getRequires());
-        specification(function.getEnsures());
+        specification("requires", function.getRequires());
         statement(function.getBody());
+        specification("ensures", function.getEnsures());
+
         List<Ir.Value> results = function.getReturns().stream()
                 .map(definition -> Ir.Value.name(definition.getName())).toList();
 
@@ -170,7 +192,7 @@ public final class IrGenerator {
             return Ir.Value.constant((int) number.getValue());
         }
         if (expression instanceof Ast.Var variable) {
-            return Ir.Value.name(variable.getName());
+            return bindings.getOrDefault(variable.getName(), Ir.Value.name(variable.getName()));
         }
         if (expression instanceof Ast.Neg negation) {
             return operation("neg", List.of(expression(negation.getOperand())), expression);
@@ -184,9 +206,8 @@ public final class IrGenerator {
             if (access.getIndices().size() != SINGLE_INDEX) {
                 throw new IllegalArgumentException("Only one-dimensional arrays are supported");
             }
-            return operation("load", List.of(Ir.Value.name(access.getArray()),
-                    expression(access.getIndices().get(FIRST_INDEX))), expression);
-
+            Ir.Value array = bindings.getOrDefault(access.getArray(), Ir.Value.name(access.getArray()));
+            return operation("load", List.of(array, expression(access.getIndices().getFirst())), expression);
         }
         if (expression instanceof Ast.Call call) {
             return call(call).getFirst();
@@ -216,9 +237,46 @@ public final class IrGenerator {
         emit(op, List.of(name), List.of(value), null, null, source);
     }
 
-    private void specification(Ast.PredNode predicate) {
-        if (predicate != null) {
-            specifications.add(predicate);
+    private String location(Ast.Node node) {
+        return "line " + (node.getLine() + DISPLAY_OFFSET) + ", col " + (node.getColumn() + DISPLAY_OFFSET);
+    }
+
+    private void specification(String kind, Ast.PredNode predicate) {
+        if (predicate == null) {
+            return;
+        }
+
+        specifications.add(predicate);
+        if (runtimeAsserts) {
+            String success = label();
+            String failure = label();
+            condition(predicate, success, failure);
+            mark(failure, predicate);
+            emit("fail", List.of(), List.of(), kind + " failed at " + location(predicate), null, predicate);
+            mark(success, predicate);
+        }
+    }
+
+    private void inline(Ast.FormulaRef reference, String yes, String no) {
+        String name = reference.getName();
+        if (!expanding.add(name)) {
+            throw new IllegalArgumentException("Recursive runtime formula '" + name + "' at " + location(reference));
+        }
+
+        Ast.Formula formula = definitions.get(name);
+        Map<String, Ir.Value> outer = bindings;
+        try {
+            Map<String, Ir.Value> arguments = new LinkedHashMap<>();
+            for (int index = 0; index < reference.getArgs().size(); index++) {
+                String parameter = formula.getParams().get(index).getName();
+                arguments.put(parameter, expression(reference.getArgs().get(index)));
+            }
+
+            bindings = arguments;
+            condition(formula.getBody(), yes, no);
+        } finally {
+            bindings = outer;
+            expanding.remove(name);
         }
     }
 
@@ -233,9 +291,8 @@ public final class IrGenerator {
             } else {
                 Ir.Value index = expression(assignment.getIndices().getFirst());
                 Ir.Value value = expression(assignment.getValue());
-                emit("store", List.of(), List.of(Ir.Value.name(assignment.getTarget()), index, value),
-                        null, null, assignment);
-
+                String array = assignment.getTarget();
+                emit("with", List.of(array), List.of(Ir.Value.name(array), index, value), null, null, assignment);
             }
         } else if (statement instanceof Ast.TupleAssign assignment) {
             List<Ir.Value> results = call(assignment.getCall());
@@ -257,23 +314,23 @@ public final class IrGenerator {
             String check = label();
             String body = label();
             String end = label();
-            specification(loop.getInvariant());
             mark(check, loop);
+            specification("invariant", loop.getInvariant());
             condition(loop.getCond(), body, end);
             mark(body, loop);
             statement(loop.getBody());
             jump(check, loop);
             mark(end, loop);
         } else if (statement instanceof Ast.Assert assertion) {
-            specification(assertion.getPredicate());
+            specification("assert", assertion.getPredicate());
         } else if (statement instanceof Ast.Assume assumption) {
-            specification(assumption.getPredicate());
+            specification("assume", assumption.getPredicate());
         } else if (statement != null) {
             throw new IllegalArgumentException("Unsupported statement " + statement.getClass());
         }
     }
 
-    private void condition(Ast.Condition condition, String yes, String no) {
+    private void condition(Ast.PredNode condition, String yes, String no) {
         if (condition instanceof Ast.BoolLit literal) {
             if (literal.getValue()) {
                 jump(yes, literal);
@@ -286,23 +343,25 @@ public final class IrGenerator {
             Ir.Value result = operation(comparison.getOp().name(), List.of(left, right), comparison);
             emit("branch", List.of(), List.of(result), yes, no, comparison);
         } else if (condition instanceof Ast.Not not) {
-            condition((Ast.Condition) not.getOperand(), no, yes);
+            condition(not.getOperand(), no, yes);
         } else if (condition instanceof Ast.AndOr logical) {
             String next = label();
             if (logical.getOp() == Ast.AndOr.Op.AND) {
-                condition((Ast.Condition) logical.getLeft(), next, no);
+                condition(logical.getLeft(), next, no);
             } else {
-                condition((Ast.Condition) logical.getLeft(), yes, next);
+                condition(logical.getLeft(), yes, next);
             }
             mark(next, logical);
-            condition((Ast.Condition) logical.getRight(), yes, no);
+            condition(logical.getRight(), yes, no);
         } else if (condition instanceof Ast.Implies implication) {
             String next = label();
             condition(implication.getLeft(), next, yes);
             mark(next, implication);
             condition(implication.getRight(), yes, no);
+        } else if (condition instanceof Ast.FormulaRef reference) {
+            inline(reference, yes, no);
         } else {
-            throw new IllegalArgumentException("Non-executable condition " + condition.getClass());
+            throw new IllegalArgumentException("Cannot execute a quantified predicate at " + location(condition));
         }
     }
 }

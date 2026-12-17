@@ -1,0 +1,255 @@
+IR BEFORE
+function Pair[x]
+types {x=int, lo=int, hi=int, %t0=int}
+specifications 0
+  lo = mov [x]
+  %t0 = ADD [x, 1]
+  hi = mov [%t0]
+  return [lo, hi]
+function Compute[n]
+types {n=int, r=int, i=int, lo=int, hi=int, dead=int, %t0=int, %t1=int, %t2=int, %t3=int, %t4=int, %t5=bool, %t6=bool, %t7=bool, %t8=int, %t9=int, %t10=int, %t11=int}
+specifications 0
+  i = mov [0]
+  %t0 = MUL [3, 4]
+  %t1 = ADD [2, %t0]
+  r = mov [%t1]
+  %t2 = ADD [10, 20]
+  dead = mov [%t2]
+  %t3, %t4 = call [n] Pair
+  lo = mov [%t3]
+  hi = mov [%t4]
+  label [] L0
+  %t5 = LT [i, n]
+  branch [%t5] L1, L2
+  label [] L1
+  %t6 = LT [i, hi]
+  branch [%t6] L6, L4
+  label [] L6
+  %t7 = EQ [i, lo]
+  branch [%t7] L4, L3
+  label [] L3
+  %t8 = MUL [i, 1]
+  %t9 = ADD [r, %t8]
+  r = mov [%t9]
+  jump [] L5
+  label [] L4
+  %t10 = ADD [r, 0]
+  r = mov [%t10]
+  label [] L5
+  %t11 = ADD [i, 1]
+  i = mov [%t11]
+  jump [] L0
+  label [] L2
+  return [r]
+function Array[a]
+types {a=int[], result=int[], r=int, b=int[], %t0=int, %t1=int, %t2=int}
+specifications 0
+  b = copy [a]
+  %t0 = load [b, 0]
+  %t1 = ADD [%t0, 1]
+  store [b, 0, %t1]
+  result = copy [b]
+  %t2 = call [result] length
+  r = mov [%t2]
+  return [result, r]
+function Factorial[n]
+types {n=int, r=int, %t0=bool, %t1=int, %t2=int, %t3=int}
+specifications 0
+  %t0 = LE [n, 1]
+  branch [%t0] L0, L1
+  label [] L0
+  r = mov [1]
+  jump [] L2
+  label [] L1
+  %t1 = SUB [n, 1]
+  %t2 = call [%t1] Factorial
+  %t3 = MUL [n, %t2]
+  r = mov [%t3]
+  label [] L2
+  return [r]
+function Short[x]
+types {x=int, r=int, %t0=bool, %t1=int, %t2=bool}
+specifications 0
+  r = mov [0]
+  %t0 = NEQ [x, 0]
+  branch [%t0] L3, L1
+  label [] L3
+  %t1 = DIV [10, x]
+  %t2 = GT [%t1, 0]
+  branch [%t2] L0, L1
+  label [] L0
+  r = mov [1]
+  jump [] L2
+  label [] L1
+  label [] L2
+  return [r]
+function Trap[x]
+types {x=int, r=int, dead=int, %t0=int}
+specifications 0
+  %t0 = DIV [10, x]
+  dead = mov [%t0]
+  r = mov [0]
+  return [r]
+
+IR AFTER
+function Pair[x]
+types {x=int, lo=int, hi=int, %t0=int}
+specifications 0
+  lo = mov [x]
+  %t0 = ADD [x, 1]
+  hi = mov [%t0]
+  return [lo, hi]
+function Compute[n]
+types {n=int, r=int, i=int, lo=int, hi=int, dead=int, %t0=int, %t1=int, %t2=int, %t3=int, %t4=int, %t5=bool, %t6=bool, %t7=bool, %t8=int, %t9=int, %t10=int, %t11=int}
+specifications 0
+  i = mov [0]
+  r = mov [14]
+  %t3, %t4 = call [n] Pair
+  lo = mov [%t3]
+  hi = mov [%t4]
+  label [] L0
+  %t5 = LT [i, n]
+  branch [%t5] L1, L2
+  label [] L1
+  %t6 = LT [i, hi]
+  branch [%t6] L6, L4
+  label [] L6
+  %t7 = EQ [i, lo]
+  branch [%t7] L4, L3
+  label [] L3
+  %t8 = mov [i]
+  %t9 = ADD [r, %t8]
+  r = mov [%t9]
+  jump [] L5
+  label [] L4
+  %t10 = mov [r]
+  r = mov [%t10]
+  label [] L5
+  %t11 = ADD [i, 1]
+  i = mov [%t11]
+  jump [] L0
+  label [] L2
+  return [r]
+function Array[a]
+types {a=int[], result=int[], r=int, b=int[], %t0=int, %t1=int, %t2=int}
+specifications 0
+  b = copy [a]
+  %t0 = load [b, 0]
+  %t1 = ADD [%t0, 1]
+  store [b, 0, %t1]
+  result = copy [b]
+  %t2 = call [result] length
+  r = mov [%t2]
+  return [result, r]
+function Factorial[n]
+types {n=int, r=int, %t0=bool, %t1=int, %t2=int, %t3=int}
+specifications 0
+  %t0 = LE [n, 1]
+  branch [%t0] L0, L1
+  label [] L0
+  r = mov [1]
+  jump [] L2
+  label [] L1
+  %t1 = SUB [n, 1]
+  %t2 = call [%t1] Factorial
+  %t3 = MUL [n, %t2]
+  r = mov [%t3]
+  label [] L2
+  return [r]
+function Short[x]
+types {x=int, r=int, %t0=bool, %t1=int, %t2=bool}
+specifications 0
+  r = mov [0]
+  %t0 = NEQ [x, 0]
+  branch [%t0] L3, L1
+  label [] L3
+  %t1 = DIV [10, x]
+  %t2 = GT [%t1, 0]
+  branch [%t2] L0, L1
+  label [] L0
+  r = mov [1]
+  jump [] L2
+  label [] L1
+  label [] L2
+  return [r]
+function Trap[x]
+types {x=int, r=int, dead=int, %t0=int}
+specifications 0
+  %t0 = DIV [10, x]
+  return [0]
+
+FUNCTION Pair METRICS instructions 4 -> 4, temporaries 1 -> 1, colors 2
+B0 [0, 4) -> []
+CONFLICTS AND COLORS
+lo color=0 neighbors=[%t0, hi, x]
+x color=1 neighbors=[lo]
+%t0 color=1 neighbors=[lo]
+hi color=1 neighbors=[lo]
+
+FUNCTION Compute METRICS instructions 32 -> 28, temporaries 12 -> 9, colors 6
+B0 [0, 5) -> [1]
+B1 [5, 8) -> [2, 7]
+B2 [8, 11) -> [3, 5]
+B3 [11, 14) -> [5, 4]
+B4 [14, 19) -> [6]
+B5 [19, 22) -> [6]
+B6 [22, 26) -> [1]
+B7 [26, 28) -> []
+CONFLICTS AND COLORS
+i color=1 neighbors=[%t10, %t3, %t4, %t5, %t6, %t7, %t8, %t9, hi, lo, n, r]
+r color=4 neighbors=[%t11, %t3, %t4, %t5, %t6, %t7, %t8, hi, i, lo, n]
+%t3 color=2 neighbors=[%t4, i, n, r]
+%t4 color=3 neighbors=[%t3, i, lo, n, r]
+n color=0 neighbors=[%t10, %t11, %t3, %t4, %t5, %t6, %t7, %t8, %t9, hi, i, lo, r]
+lo color=2 neighbors=[%t10, %t11, %t4, %t5, %t6, %t7, %t8, %t9, hi, i, n, r]
+hi color=3 neighbors=[%t10, %t11, %t5, %t6, %t7, %t8, %t9, i, lo, n, r]
+%t5 color=5 neighbors=[hi, i, lo, n, r]
+%t6 color=5 neighbors=[hi, i, lo, n, r]
+%t7 color=5 neighbors=[hi, i, lo, n, r]
+%t8 color=5 neighbors=[hi, i, lo, n, r]
+%t9 color=4 neighbors=[hi, i, lo, n]
+%t10 color=4 neighbors=[hi, i, lo, n]
+%t11 color=1 neighbors=[hi, lo, n, r]
+
+FUNCTION Array METRICS instructions 8 -> 8, temporaries 3 -> 3, colors 2
+B0 [0, 8) -> []
+CONFLICTS AND COLORS
+b color=0 neighbors=[%t0, %t1]
+a color=0 neighbors=[]
+%t0 color=1 neighbors=[b]
+%t1 color=1 neighbors=[b]
+result color=0 neighbors=[%t2, r]
+%t2 color=1 neighbors=[result]
+r color=1 neighbors=[result]
+
+FUNCTION Factorial METRICS instructions 12 -> 12, temporaries 4 -> 4, colors 2
+B0 [0, 2) -> [1, 2]
+B1 [2, 5) -> [3]
+B2 [5, 10) -> [3]
+B3 [10, 12) -> []
+CONFLICTS AND COLORS
+%t0 color=1 neighbors=[n]
+n color=0 neighbors=[%t0, %t1, %t2]
+r color=0 neighbors=[]
+%t1 color=1 neighbors=[n]
+%t2 color=1 neighbors=[n]
+%t3 color=0 neighbors=[]
+
+FUNCTION Short METRICS instructions 13 -> 13, temporaries 3 -> 3, colors 3
+B0 [0, 3) -> [1, 3]
+B1 [3, 7) -> [2, 3]
+B2 [7, 10) -> [4]
+B3 [10, 11) -> [4]
+B4 [11, 13) -> []
+CONFLICTS AND COLORS
+r color=0 neighbors=[%t0, %t1, %t2, x]
+%t0 color=1 neighbors=[r, x]
+x color=2 neighbors=[%t0, r]
+%t1 color=1 neighbors=[r]
+%t2 color=1 neighbors=[r]
+
+FUNCTION Trap METRICS instructions 4 -> 2, temporaries 1 -> 1, colors 1
+B0 [0, 2) -> []
+CONFLICTS AND COLORS
+%t0 color=0 neighbors=[]
+x color=0 neighbors=[]

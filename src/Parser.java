@@ -162,6 +162,12 @@ public final class Parser {
     private Ast.Type parseType() {
         if (at(Lexer.TokenType.INT)) {
             nextToken();
+            if (at(Lexer.TokenType.LBRACKET)) {
+                nextToken();
+                expect(Lexer.TokenType.RBRACKET);
+                return Ast.Type.INT_ARRAY;
+            }
+
             return Ast.Type.INT;
         }
         if (at(Lexer.TokenType.INT_ARRAY)) {
